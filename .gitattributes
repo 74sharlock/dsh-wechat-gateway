@@ -1,0 +1,9 @@
+# 文本文件统一 LF：跨平台检出不会出现整文件 diff
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.silk binary
+*.wav binary

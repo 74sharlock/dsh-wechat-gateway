@@ -1,0 +1,20 @@
+# 依赖与构建产物不进版本库：lib/ 由 tsc + build:client 生成，发布前自动重建
+node_modules/
+lib/
+
+# 本地产物与备份
+# .npmrc 可能存放发布令牌，绝不进版本库
+.npmrc
+*.log
+*.bak
+*.bak-*
+*.bak.*
+.DS_Store
+Thumbs.db
+# 二维码 / 截图类图片可能含凭据，不进版本库
+*.png
+*.jpg
+
+# 测试实例与临时脚本
+.dsh-smoke/
+.tmp/
