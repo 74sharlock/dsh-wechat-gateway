@@ -17,6 +17,7 @@ import { watchCredentials } from "./entry/credentials-watch.js";
 import type { WechatConfig } from "./types.js";
 import { registerToolsForAgent as registerToolsForAgentImpl, type ApplyToolsDeps } from "./entry/tools.js";
 import { setChatToolBridgeProvider } from "./tool-registry.js";
+import { rootsOf } from "./session-info.js";
 
 import { registerWebRoutes, type WebRoutesDeps } from "./entry/web-routes.js";
 
@@ -165,14 +166,15 @@ export function apply(ctx: Context, userConfig: Record<string, unknown> = {}): v
 
 
   // Register for existing root agents
-  for (const agent of ctx.agents.roots()) {
+  for (const agent of rootsOf(ctx)) {
     registerToolsForAgent(agent);
   }
 
   // Register for future root agents
   ctx.on("agent/created", ({ agent }) => {
-    if (!ctx.agents.roots().includes(agent)) return;
+    if (!rootsOf(ctx).includes(agent)) return undefined;
     registerToolsForAgent(agent);
+    return undefined;
   });
 
   // 启动微信通道（未配置时打印提示，不会抛错）

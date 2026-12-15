@@ -1,4 +1,4 @@
-/** 通讯录端点：可选会话列表、连接与 bot 状态。 */
+﻿/** 通讯录端点：可选会话列表、连接与 bot 状态。 */
 /**
  * Web UI 配置接口的全部端点：配置读写、会话列表、人格、模型、目录选择、扫码登录。
  *
@@ -30,6 +30,7 @@ import { describeError } from "../../entry/helpers.js";
 
 
 import type { RouteCtx, RouteHandler } from "./ctx.js";
+import { rootsOf } from "../../session-info.js";
 
 export function makeSessionsRoutes(
   rc: RouteCtx,
@@ -48,7 +49,7 @@ export function makeSessionsRoutes(
     const scanned = scanAllSessions(80);
     const liveIds = new Set<string>();
     try {
-      for (const agent of deps.ctx.agents.roots()) liveIds.add(String(agent.id));
+      for (const agent of rootsOf(deps.ctx)) liveIds.add(String(agent.id));
     } catch (err) {
       deps.ctx.logger.warn(`gateway: 读 live 会话失败：${describeError(err)}`);
     }

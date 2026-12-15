@@ -1,4 +1,4 @@
-﻿/** 人格端点：读写人格文件、模型选择器的数据源。 */
+/** 人格端点：读写人格文件、模型选择器的数据源。 */
 /**
  * Web UI 配置接口的全部端点：配置读写、会话列表、人格、模型、目录选择、扫码登录。
  *
@@ -30,6 +30,7 @@ import { describeError } from "../../entry/helpers.js";
 
 
 import type { RouteCtx, RouteHandler } from "./ctx.js";
+import { rootsOf } from "../../session-info.js";
 
 export function makePersonaRoutes(
   rc: RouteCtx,
@@ -80,7 +81,7 @@ export function makePersonaRoutes(
     // 当前活着的会话在用什么 provider（作为首选）
     const liveProviders: string[] = [];
     try {
-      for (const agent of deps.ctx.agents.roots()) {
+      for (const agent of rootsOf(deps.ctx)) {
         const provider = (agent as unknown as { options?: { provider?: string } }).options?.provider;
         if (provider) liveProviders.push(String(provider));
       }

@@ -105,6 +105,35 @@ export function readSessionTitle(ctx: Context, agent: Agent): string | null {
 }
 
 /**
+ * 顶层 agent 列表。
+ *
+ * 0.2.x 有 `agents.roots()`（只取没有父 agent 的顶层会话）；0.3 移除了 `roots`，
+ * 只剩 `list()`（全部 live）。这里先试 roots、再回退 list —— 宁可多拿几个，
+ * 也不能因为方法不存在直接把插件启动搞挂。
+ */
+export function rootsOf(ctx: unknown): Agent[] {
+  const agents = (ctx as { agents?: { roots?: () => Agent[]; list?: () => Agent[] } }).agents;
+  if (!agents) return [];
+  try {
+    if (typeof agents.roots === "function") {
+      const roots = agents.roots();
+      if (Array.isArray(roots)) return roots;
+    }
+  } catch {
+    /* 落到 list 兜底 */
+  }
+  try {
+    if (typeof agents.list === "function") {
+      const all = agents.list();
+      if (Array.isArray(all)) return all;
+    }
+  } catch {
+    /* 拿不到就当空 */
+  }
+  return [];
+}
+
+/**
  * 列出当前活着的会话。
  *
  * 0.2.1 的 `agents.roots` 是 `list.filter(entry => entry.owner === undefined)`，
