@@ -1,4 +1,4 @@
-﻿
+
 
 
 
@@ -170,6 +170,9 @@ export function helpText(this: WechatBridge): string {
     `  @N /effort.high  设置 effort（high/low/max/off/default）\n` +
     `  @N /agent.xxx    执行 DSH 内置命令（可带 :params）\n` +
     `  @N /show-agent-cmd 列出可用内置命令\n` +
+    `  @N /collect      开启多行收集（目标=会话 N）；不带 @ 的 /collect 目标=bot\n` +
+    `  @send            把收集到的内容一次发出去\n` +
+    `  @cancel          取消收集\n` +
     `\n可链式：@N /model.xxx /effort.high\n内置命令优先，含 /agent. 时自定义命令被忽略。`
   );
 }

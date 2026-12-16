@@ -138,6 +138,44 @@ export async function ensureBotAgent(ctx: Context): Promise<Agent | undefined> {
   return agent;
 }
 
+/**
+ * 把入站图片交给宿主 attachments 服务升成可注入的图片块（浏览器粘贴图片走的就是这条路）。
+ * 失败时退化成说明文字，不吞掉这条消息。
+ */
+export async function admitInboundImages(
+  ctx: Context,
+  images: ChatInboundImage[]
+): Promise<{ parts: unknown[]; delivered: number }> {
+  const parts: unknown[] = [];
+  if (images.length === 0) return { parts, delivered: 0 };
+  const store = (ctx as unknown as {
+    get?: (name: string) => unknown;
+    attachments?: unknown;
+  }).get?.("attachments") ?? (ctx as unknown as { attachments?: unknown }).attachments;
+  const admit = (store as { admitPromptContent?: (parts: unknown[]) => Promise<unknown[]> } | undefined)
+    ?.admitPromptContent;
+  if (typeof admit !== "function") {
+    parts.push({
+      type: "text",
+      text: `（${userLabel()}发来 ${images.length} 张图，但 attachments 服务不可用，你暂时看不到图；文件在：${images.map((i) => i.localPath ?? i.name ?? "?").join(", ")}）`,
+    });
+    return { parts, delivered: 0 };
+  }
+  try {
+    const admitted = await admit.call(
+      store,
+      images.map((img) => ({ type: "image", mediaType: img.mediaType, data: img.data, name: img.name }))
+    );
+    for (const part of admitted ?? []) parts.push(part);
+    return { parts, delivered: (admitted ?? []).length };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`[gateway] 图片注入失败：${reason}`);
+    parts.push({ type: "text", text: `（${userLabel()}发来 ${images.length} 张图，但图片注入失败：${reason}）` });
+    return { parts, delivered: 0 };
+  }
+}
+
 export async function deliverToActiveBot(
   ctx: Context,
   text: string,
@@ -169,31 +207,9 @@ export async function deliverToActiveBot(
   // 图片进上下文：把字节交给 DSH 的 attachments 服务升成引用（浏览器粘贴图片走的就是这条路）
   let imagesDelivered = 0;
   if (images.length > 0) {
-    const store = (ctx as unknown as {
-      get?: (name: string) => unknown;
-      attachments?: unknown;
-    }).get?.("attachments") ?? (ctx as unknown as { attachments?: unknown }).attachments;
-    const admit = (store as { admitPromptContent?: (parts: unknown[]) => Promise<unknown[]> } | undefined)
-      ?.admitPromptContent;
-    if (typeof admit === "function") {
-      try {
-        const admitted = await admit.call(
-          store,
-          images.map((img) => ({ type: "image", mediaType: img.mediaType, data: img.data, name: img.name }))
-        );
-        for (const part of admitted ?? []) content.push(part);
-        imagesDelivered = (admitted ?? []).length;
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        console.warn(`[gateway] chatbot: 图片注入失败（bot 看不到图）：${reason}`);
-        content.push({ type: "text", text: `（${userLabel()}发来 ${images.length} 张图，但图片注入失败：${reason}）` });
-      }
-    } else {
-      content.push({
-        type: "text",
-        text: `（${userLabel()}发来 ${images.length} 张图，但 attachments 服务不可用，你暂时看不到图；文件在：${images.map((i) => i.localPath ?? i.name ?? "?").join(", ")}）`,
-      });
-    }
+    const admitted = await admitInboundImages(ctx, images);
+    content.push(...admitted.parts);
+    imagesDelivered = admitted.delivered;
   }
 
   const message = createUserMessage({

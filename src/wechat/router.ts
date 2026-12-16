@@ -15,6 +15,7 @@ import type { WechatBridge } from "./bridge.js";
 import { sendImageToOwner, sendQueuedText, sendTextChunked, sendTextToOwner } from "./outbound.js";
 import { handleChatQueued } from "./chat-flow.js";
 import { dispatchCustomCommand, helpText, runAgentCommand } from "./agent-commands.js";
+import { openCollect, routeCollectCommand } from "./collect.js";
 import { inject } from "./inject.js";
 import { CHAT_MERGE_WINDOW_MS, IMAGE_WAIT_WINDOW_MS } from "./constants.js";
 import { WeixinMessage, extractText, extractInboundImages, extractInboundVoice, buildAliasMap, formatSessionList } from "./protocol.js";
@@ -77,6 +78,10 @@ export async function handleMessage(this: WechatBridge, msg: WeixinMessage): Pro
     // 没确认 → 丢弃待确认项，继续按正常消息处理
     this.pendingBotCreate = null;
   }
+
+  // ── 多行收集：进行中时除 @send / @cancel 外全部进草稿；裸 /collect 目标=bot ──
+  if (await routeCollectCommand.call(this, trimmed, msg, from)) return;
+
   // @ls — list sessions with aliases.
   if (/^@ls\b/i.test(trimmed) || trimmed.startsWith("[DSH-LIST]")) {
     this.log("matched @ls");
@@ -131,6 +136,13 @@ export async function handleMessage(this: WechatBridge, msg: WeixinMessage): Pro
       return;
     }
     const agent = this.ctx.agents.get(SessionId(sessionId));
+
+    // ── 多行收集：@N /collect 开启（目标 = 会话 N）─────────────────────
+    if (task === "/collect") {
+      this.log("matched @N /collect");
+      await openCollect.call(this, { kind: "session", sessionId, alias }, from, msg.context_token);
+      return;
+    }
 
     // ── Built-in DSH commands take priority ──────────────────────────────
     // If the message contains /agent., split by /agent. (not whitespace) so

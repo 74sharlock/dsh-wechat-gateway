@@ -1,4 +1,4 @@
-﻿/** 微信通道主体：状态、生命周期、日志与发送队列。
+/** 微信通道主体：状态、生命周期、日志与发送队列。
  *
  *  纯逻辑按功能分在同目录文件里，统一以 `fn.call(this, ...)` 复用本类状态；
  *  类本身只保留跨模块共用的底座、对外 API 与生命周期。
@@ -18,6 +18,7 @@ import type { WechatConfig } from "../types.js";
 import { notifyStart, pollLoop } from "./lifecycle.js";
 import { MIN_SEND_INTERVAL_MS } from "./constants.js";
 import { WeixinMessage } from "./protocol.js";
+import type { CollectDraft } from "./collect.js";
 import { sendQueuedText as sendQueuedTextImpl, sendMedia as sendMediaImpl, sendMediaBuffer as sendMediaBufferImpl, sendTextToOwner as sendTextToOwnerImpl, sendImageToOwner as sendImageToOwnerImpl } from "./outbound.js";
 
 export class WechatBridge {
@@ -45,6 +46,9 @@ export class WechatBridge {
    * 所以必须二次确认后才落盘 —— 先回显「人格名 + 设定摘要」，他回 Y 才建。
    */
   pendingBotCreate: { at: number } | null = null;
+
+  /** 多行收集草稿（全局一个；null = 没在收集）。 */
+  collect: CollectDraft | null = null;
 
   /**
    * 聊天消息串行队列。用户连发几条时按顺序处理，但 **不阻塞主轮询循环**

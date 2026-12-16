@@ -53,6 +53,8 @@ dsh plugin --profile web add link:/path/to/dsh-wechat-gateway
 
 不带 `@` 的消息是纯聊天，直接投给 bot。
 
+**要连发好几条（文字、图片、语音一起）给同一个目标**：`@N /collect`（或 `/collect` 给 bot）开始收集 → 连着发 → `@send` 一次性发出，`@cancel` 取消。
+
 **全部命令（状态、模型、effort、内置命令、串起来用）看这里：[命令大全](https://github.com/74sharlock/dsh-wechat-gateway/blob/master/COMMANDS.md)**
 
 ## 数据放在哪

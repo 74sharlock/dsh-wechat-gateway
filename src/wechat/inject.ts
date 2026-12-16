@@ -9,6 +9,7 @@ import { SessionId } from "@deepseek-ai/dsh-session";
 
 
 import { defaultAgent } from "../session-info.js";
+import { admitInboundImages, type ChatInboundImage } from "../chatbot.js";
 
 import type { WechatBridge } from "./bridge.js";
 import { sendQueuedText } from "./outbound.js";
@@ -54,6 +55,7 @@ export async function inject(this: WechatBridge,
   fullText: string,
   replyTo: string,
   contextToken?: string,
+  images: ChatInboundImage[] = [],
 ): Promise<void> {
   let agent: Agent | undefined;
 
@@ -77,8 +79,13 @@ export async function inject(this: WechatBridge,
   }
 
   const startSeq = this.sessionEvents(agent).length;
+  const content: unknown[] = [{ type: "text", text: `[来自微信] ${fullText}` }];
+  if (images.length > 0) {
+    const admitted = await admitInboundImages(this.ctx, images);
+    content.push(...admitted.parts);
+  }
   const message = createUserMessage({
-    content: [{ type: "text", text: `[来自微信] ${fullText}` }],
+    content: content as Parameters<typeof createUserMessage>[0]["content"],
     // v4 拒 kind:'plugin'，"plugin:gateway" 在 v3/v4 均合法。
     // 断言绕过 0.1.x 的 kind 联合类型（运行时准入只看「非空字符串」）。
     source: { kind: "plugin:gateway" } as unknown as Parameters<
