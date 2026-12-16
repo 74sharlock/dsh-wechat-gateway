@@ -159,14 +159,3 @@ export function listLiveAgents(ctx: Context): Agent[] {
     return [];
   }
 }
-
-/** 默认注入目标：优先顶层 root 会话，没有就退回任一活跃会话。 */
-export function defaultAgent(ctx: Context): Agent | undefined {
-  try {
-    const roots = (ctx as unknown as { agents?: { roots?: () => Agent[] } }).agents?.roots?.() ?? [];
-    if (roots.length > 0) return roots[0];
-  } catch {
-    // 忽略，走 list 兜底
-  }
-  return listLiveAgents(ctx)[0];
-}

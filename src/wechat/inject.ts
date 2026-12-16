@@ -8,7 +8,7 @@ import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { SessionId } from "@deepseek-ai/dsh-session";
 
 
-import { defaultAgent, readSessionTitle } from "../session-info.js";
+import { readSessionTitle } from "../session-info.js";
 import { admitInboundImages, type ChatInboundImage } from "../chatbot.js";
 
 import type { WechatBridge } from "./bridge.js";
@@ -50,34 +50,22 @@ export async function waitForResult(this: WechatBridge,
 
 /** Inject a task into a DSH agent session, then notify via WeChat. */
 export async function inject(this: WechatBridge,
-  sessionId: string | null,
+  sessionId: string,
   task: string,
   fullText: string,
   replyTo: string,
   contextToken?: string,
   images: ChatInboundImage[] = [],
 ): Promise<void> {
-  let agent: Agent | undefined;
-
-  if (sessionId) {
-    agent = this.ctx.agents.get(SessionId(sessionId));
-    if (!agent) {
-      await sendQueuedText.call(this, 
-        replyTo,
-        `会话不存在或已结束。\n\n发 @ls 查看可用会话。`,
-        contextToken,
-      );
-      return;
-    }
-  } else {
-    const pick = defaultAgent(this.ctx);
-    if (!pick) {
-      await sendQueuedText.call(this, replyTo, "当前没有活跃的 DSH 会话。", contextToken);
-      return;
-    }
-    agent = pick;
+  const agent = this.ctx.agents.get(SessionId(sessionId));
+  if (!agent) {
+    await sendQueuedText.call(this, 
+      replyTo,
+      `会话不存在或已结束。\n\n发 @ls 查看可用会话。`,
+      contextToken,
+    );
+    return;
   }
-
   const startSeq = this.sessionEvents(agent).length;
   const content: unknown[] = [{ type: "text", text: `[来自微信] ${fullText}` }];
   if (images.length > 0) {

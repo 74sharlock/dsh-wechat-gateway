@@ -83,7 +83,7 @@ export async function handleMessage(this: WechatBridge, msg: WeixinMessage): Pro
   if (await routeCollectCommand.call(this, trimmed, msg, from)) return;
 
   // @ls — list sessions with aliases.
-  if (/^@ls\b/i.test(trimmed) || trimmed.startsWith("[DSH-LIST]")) {
+  if (/^@ls\b/i.test(trimmed)) {
     this.log("matched @ls");
     const body = formatSessionList(roots, (a) => readSessionTitle(this.ctx, a));
     await sendQueuedText.call(this, from, body, msg.context_token);
@@ -256,23 +256,6 @@ export async function handleMessage(this: WechatBridge, msg: WeixinMessage): Pro
       }, windowMs);
       return;
     }
-  }
-
-  // Legacy [DSH:session-xxx] / [DSH] syntax (keep for compatibility).
-  const targetedMatch = trimmed.match(/^\[DSH:(session-[a-fA-F0-9-]+)\]\s*([\s\S]*)/);
-  if (targetedMatch) {
-    const sessionId = targetedMatch[1];
-    const task = targetedMatch[2].trim();
-    this.log("matched session-id");
-    await inject.call(this, sessionId, task, text, from, msg.context_token);
-    return;
-  }
-
-  if (trimmed.startsWith("[DSH]")) {
-    this.log("matched [DSH] (default)");
-    const task = trimmed.replace(/^\[DSH\]\s*/, "").trim();
-    await inject.call(this, null, task, text, from, msg.context_token);
-    return;
   }
 
   this.log("not a DSH command, ignoring");
