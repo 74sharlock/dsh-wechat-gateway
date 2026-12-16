@@ -55,6 +55,27 @@ export function isLocalRequest(req: ApiRequest): boolean {
   return true;
 }
 
+/**
+ * 同源校验：拒绝跨站请求。
+ *
+ * isLocalRequest 只看对端地址和 Host —— 同一浏览器里别的网页往 127.0.0.1 发
+ * 请求，这两项都对得上。浏览器会带 Sec-Fetch-Site / Origin，据此判断；
+ * 桌面客户端（dsh-app://）的请求不带这两个头，放行。
+ */
+export function isCrossSiteRequest(req: ApiRequest): boolean {
+  const headers = req.headers ?? {};
+  if (headers["sec-fetch-site"] === "cross-site") return true;
+  const origin = headers.origin;
+  if (typeof origin === "string" && origin !== "") {
+    try {
+      return new URL(origin).host !== headers.host;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** 统一 JSON 响应（必须用 writeHead —— DSH 的 res 外面套了 gzip 中间件）。 */
 export function jsonResponse(res: ApiResponse, status: number, body: unknown): void {
   let payload: string;

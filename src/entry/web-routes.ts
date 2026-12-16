@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Web UI 配置接口的全部端点：配置读写、会话列表、人格、模型、目录选择、扫码登录。
  *
  * 依赖注入约定：ctx / gatewayConfig / readLiveConfig 引用不变，直接传值；
@@ -22,7 +22,7 @@ import { activeBotEntry, loadChatbotConfig } from "../chatbot.js";
 
 
 
-import { defaultBotDir, isLocalRequest, jsonResponse } from "../config-api.js";
+import { defaultBotDir, isCrossSiteRequest, isLocalRequest, jsonResponse } from "../config-api.js";
 
 
 import { type GatewayConfig } from "../entry/schema.js";
@@ -79,6 +79,10 @@ export function registerWebRoutes(deps: WebRoutesDeps, httpCtx: unknown): void {
       try {
         if (!isLocalRequest(req)) {
           jsonResponse(res, 403, { error: "local access only" });
+          return;
+        }
+        if (isCrossSiteRequest(req)) {
+          jsonResponse(res, 403, { error: "cross-site request rejected" });
           return;
         }
         await fn(req, res);

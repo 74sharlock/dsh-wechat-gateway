@@ -1,6 +1,22 @@
 # dsh-wechat-gateway
 
-把微信接入 DeepSeek Harness。扫码绑定后，在手机上给 DSH 发指令、收结果；也可以开一个带自定义人格的聊天 bot，像跟人聊天一样用它。
+deadline 就快到了，输出还差最后一步，需要盯着结果，但是你憋不住了要上厕所？？
+
+**别急，dsh-wechat-gateway 来帮你！**
+
+随时随地，通过微信来发布任务、读取输出！
+嫌弃打字太慢？语音也没问题！包你尽情释放压力~
+
+更有人格定制化、能力定制化、自带记忆系统的 bot 随时随地陪你聊天解闷、帮你排忧解难！
+
+## 它能做到什么
+
+- **手机上下任务**：微信里发一句（支持语音输入），DSH 跑完把结果发回微信
+- **多会话都能派**：`@ls` 看看有哪些会话，`@N 任务` 把活投给第 N 个，排队执行
+- **带人格的聊天 bot**：开一个自己的 bot，人格、记忆都能配，像跟人聊天一样
+- **工具你来定**：界面里勾哪些工具 bot 才能用，默认只读；写文件、执行命令默认不勾
+- **记得住事**：总记忆每轮注入，聊得久也不金鱼
+- **能派活给别的会话**：通讯录里的会话，bot 可以帮你把任务转过去
 
 ## 安装
 
@@ -26,6 +42,8 @@ dsh plugin --profile web add link:/path/to/dsh-wechat-gateway
 
 ## 微信里能用的命令
 
+常用几条：
+
 | 命令 | 作用 |
 |---|---|
 | `@help` | 命令总览 |
@@ -34,6 +52,8 @@ dsh plugin --profile web add link:/path/to/dsh-wechat-gateway
 | `@createBot` | 创建 bot（已存在时会提示去插件配置里改人格；重建见「删除 bot」一节） |
 
 不带 `@` 的消息是纯聊天，直接投给 bot。
+
+**全部命令（状态、模型、effort、内置命令、串起来用）看这里：[命令大全](https://github.com/74sharlock/dsh-wechat-gateway/blob/master/COMMANDS.md)**
 
 ## 数据放在哪
 
@@ -109,3 +129,7 @@ npm run build:client # 只重新打包客户端
 ## License
 
 MIT
+
+---
+
+需要为 bot 定制更强大的人格？请参考：[dsh-soul-shaper](https://github.com/74sharlock/dsh-soul-shaper)
