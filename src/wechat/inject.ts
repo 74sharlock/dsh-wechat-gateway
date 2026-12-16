@@ -95,7 +95,7 @@ export async function inject(this: WechatBridge,
 
   agent.followup(message);
   this.log(`injected task (${task.length} chars)`);
-  const title = readSessionTitle(this.ctx, agent) ?? "未命名";
+  const title = readSessionTitle(this.ctx, agent) ?? "目标对话";
   await sendQueuedText.call(this, replyTo, `✅ 「${title}」已经收到消息，正在处理中…`, contextToken);
 
   // 收尾（等任务跑完 + 回传最后一条回复）放后台：不然轮询主循环会被这个
