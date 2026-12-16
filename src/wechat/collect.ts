@@ -80,7 +80,7 @@ export async function openCollect(
     await sendQueuedText.call(
       this,
       replyTo,
-      `正在给${targetLabel(d.target)}收集（已 ${d.count} 条）。\n发 @send 提交，@cancel 取消。`,
+      `正在给${targetLabel(d.target)}收集（已 ${d.count} 条）。\n发 /s 提交，/x 取消。`,
       contextToken
     );
     return;
@@ -102,7 +102,7 @@ export async function openCollect(
       .call(
         this,
         replyTo,
-        `📥 还在收集给${targetLabel(draft.target)}的内容（已 ${draft.count} 条）。\n发 @send 提交，@cancel 取消；5 分钟没有新消息会自动取消。`,
+        `📥 还在收集给${targetLabel(draft.target)}的内容（已 ${draft.count} 条）。\n发 /s 提交，/x 取消；5 分钟没有新消息会自动取消。`,
         contextToken
       )
       .catch(() => undefined);
@@ -111,7 +111,7 @@ export async function openCollect(
   await sendQueuedText.call(
     this,
     replyTo,
-    `📥 开始收集（目标：${targetLabel(target)}）。\n之后发的文字、图片、语音都会先存着，不会马上发出去。\n全部发完发 @send 一次提交；@cancel 取消。\n每分钟提醒一次，5 分钟没有新消息会自动取消。`,
+    `📥 开始收集（目标：${targetLabel(target)}）。\n之后发的文字、图片、语音都会先存着，不会马上发出去。\n全部发完发 /s 一次提交；/x 取消（长写法 @send / @cancel 也认）。\n每分钟提醒一次，5 分钟没有新消息会自动取消。`,
     contextToken
   );
 }
@@ -143,11 +143,11 @@ export async function appendToCollect(
 export async function sendCollect(this: WechatBridge, replyTo: string, contextToken?: string): Promise<void> {
   const draft = this.collect;
   if (!draft) {
-    await sendQueuedText.call(this, replyTo, "现在没有在收集。发 @N /collect 或 /collect 开始。", contextToken);
+    await sendQueuedText.call(this, replyTo, "现在没有在收集。发 @N /c 或 /c 开始。", contextToken);
     return;
   }
   if (draft.count === 0 || (draft.texts.length === 0 && draft.images.length === 0)) {
-    await sendQueuedText.call(this, replyTo, "收集里还没有内容，继续发，或发 @cancel 取消。", contextToken);
+    await sendQueuedText.call(this, replyTo, "收集里还没有内容，继续发，或发 /x 取消。", contextToken);
     return;
   }
   stopTimers(draft);
@@ -190,7 +190,7 @@ export async function cancelCollect(this: WechatBridge, replyTo: string, context
 
 /**
  * 入站消息的收集入口：返回 true 表示这条已被收集逻辑吃掉，不用再走别的路由。
- * 收集进行中时，除 @send / @cancel 之外全部进草稿（包括 @ls 这类命令）。
+ * 收集进行中时，除 /s（@send）和 /x（@cancel）之外全部进草稿（包括 @ls 这类命令）。
  */
 export async function routeCollectCommand(
   this: WechatBridge,

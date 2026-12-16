@@ -8,7 +8,7 @@ import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { SessionId } from "@deepseek-ai/dsh-session";
 
 
-import { defaultAgent } from "../session-info.js";
+import { defaultAgent, readSessionTitle } from "../session-info.js";
 import { admitInboundImages, type ChatInboundImage } from "../chatbot.js";
 
 import type { WechatBridge } from "./bridge.js";
@@ -95,7 +95,8 @@ export async function inject(this: WechatBridge,
 
   agent.followup(message);
   this.log(`injected task (${task.length} chars)`);
-  await sendQueuedText.call(this, replyTo, `✅ 已收到指令，Agent 开始执行：${task}`, contextToken);
+  const title = readSessionTitle(this.ctx, agent) ?? "未命名";
+  await sendQueuedText.call(this, replyTo, `✅ 「${title}」已经收到消息，正在处理中…`, contextToken);
 
   // 收尾（等任务跑完 + 回传最后一条回复）放后台：不然轮询主循环会被这个
   // 会话占住最长十分钟，期间所有微信消息都收不到也回不了。
