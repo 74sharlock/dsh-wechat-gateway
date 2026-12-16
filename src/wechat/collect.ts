@@ -199,24 +199,24 @@ export async function routeCollectCommand(
   from: string
 ): Promise<boolean> {
   if (this.collect) {
-    if (/^@send$/i.test(trimmed)) {
-      this.log("matched @send");
+    if (/^(?:@send|\/s)$/i.test(trimmed)) {
+      this.log("matched send");
       await sendCollect.call(this, from, msg.context_token);
       return true;
     }
-    if (/^@cancel$/i.test(trimmed)) {
-      this.log("matched @cancel");
+    if (/^(?:@cancel|\/x)$/i.test(trimmed)) {
+      this.log("matched cancel");
       await cancelCollect.call(this, from, msg.context_token);
       return true;
     }
     await appendToCollect.call(this, msg);
     return true;
   }
-  if (/^@(?:send|cancel)$/i.test(trimmed)) {
-    await sendQueuedText.call(this, from, "现在没有在收集。发 @N /collect 或 /collect 开始。", msg.context_token);
+  if (/^(?:@send|@cancel|\/s|\/x)$/i.test(trimmed)) {
+    await sendQueuedText.call(this, from, "现在没有在收集。发 @N /c 或 /c 开始。", msg.context_token);
     return true;
   }
-  if (/^\/collect$/i.test(trimmed)) {
+  if (/^(?:\/collect|\/c)$/i.test(trimmed)) {
     this.log("matched /collect (bot)");
     const chatConfig = loadChatbotConfig();
     if (!isChatBotReady(chatConfig)) {

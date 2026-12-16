@@ -138,7 +138,7 @@ export async function handleMessage(this: WechatBridge, msg: WeixinMessage): Pro
     const agent = this.ctx.agents.get(SessionId(sessionId));
 
     // ── 多行收集：@N /collect 开启（目标 = 会话 N）─────────────────────
-    if (task === "/collect") {
+    if (/^(?:\/collect|\/c)$/i.test(task)) {
       this.log("matched @N /collect");
       await openCollect.call(this, { kind: "session", sessionId, alias }, from, msg.context_token);
       return;
