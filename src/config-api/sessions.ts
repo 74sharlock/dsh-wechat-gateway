@@ -103,54 +103,96 @@ export function titleFromSessionFile(file: string, maxBytes = 192 * 1024): strin
   }
 }
 
+/** 新版投影缓存（一个总文件）里每个会话的标题与轮次。 */
+function readProjectionStore(home: string): Map<string, { title: string; turns: number }> {
+  const out = new Map<string, { title: string; turns: number }>();
+  const storeFile = pathJoin(home, "storages", "session_projcache.json");
+  if (!existsSync(storeFile)) return out;
+  try {
+    const parsed = JSON.parse(readFileSync(storeFile, "utf-8")) as {
+      tables?: {
+        sessions?: Record<
+          string,
+          { rows?: { title?: { val?: unknown }; sessionStats?: { val?: { turns?: number } } } }
+        >;
+      };
+    };
+    for (const [id, record] of Object.entries(parsed.tables?.sessions ?? {})) {
+      const title = typeof record?.rows?.title?.val === "string" ? record.rows.title.val.trim() : "";
+      const turns = Number(record?.rows?.sessionStats?.val?.turns ?? 0) || 0;
+      if (title !== "" || turns > 0) out.set(id, { title, turns });
+    }
+  } catch {
+    /* 总文件坏了就当没有，走旧缓存/日志 */
+  }
+  return out;
+}
+
 /**
  * 列出「未归档且非空」的会话（通讯录用）。
  *
- * 数据源分三层（两次踩坑后定下来）：
- *   ① ~/.dsh/storages/workspace.json 的 sessionIds
- *      —— DSH 自己维护的工作区索引，归档会话会从这里移除，天然排掉归档
- *         （实测：它收录 48 个，磁盘上却有 86 个，多出的 38 个是空壳/已归档）
- *   ② session_projcache/sessions/<uuid>.json 的 record.title.val
- *      —— 有缓存就直接用，小文件、秒读
- *   ③ 没缓存就回退读 session.jsonl.zstd 的前 192KB 找 session/title
- *      —— projcache 只覆盖「最近打开过」的会话，不能只信它
- *   ④ 两条路都拿不到标题、且轮次为 0 → 判为空会话（点错加号建的），跳过
+ * 数据源：
+ *   ① 会话全集 = workspace.json 的 sessionIds ∪ 磁盘 sessions 目录里扫到的 id
+ *      —— 只信 sessionIds 会漏掉没被工作区收录的会话；
+ *   ② 归档判定看 workspace.json 的 global.archivedSessionIds
+ *      —— 新版里归档会话仍留在 sessionIds 里，必须显式剔除；
+ *   ③ 标题/轮次优先读投影缓存（新版总文件 session_projcache.json，旧版逐文件缓存兜底），
+ *      都没有才回退读会话日志前 192KB 找 session/title；
+ *   ④ 没标题也没轮次的当作空会话（点错加号建的），跳过。
  */
-export function scanAllSessions(limit = 80): ScannedSession[] {
+export function scanAllSessions(limit = 500): ScannedSession[] {
   const home = dshHome();
   const indexFile = pathJoin(home, "storages", "workspace.json");
   const cacheDir = pathJoin(home, "storages", "session_projcache", "sessions");
   if (!existsSync(indexFile)) return scanDiskFallback(limit);
 
-  let workspaces: Record<string, { path?: string; title?: string; sessionIds?: string[] }> = {};
+  type WorkspaceEntry = { path?: string; title?: string; sessionIds?: string[] };
+  let workspaces: Record<string, WorkspaceEntry> = {};
+  const archived = new Set<string>();
   try {
     const parsed = JSON.parse(readFileSync(indexFile, "utf-8")) as {
-      tables?: { workspaces?: Record<string, typeof workspaces> };
+      global?: { archivedSessionIds?: unknown };
+      tables?: { workspaces?: Record<string, WorkspaceEntry> };
     };
     workspaces = parsed.tables?.workspaces ?? {};
+    if (Array.isArray(parsed.global?.archivedSessionIds)) {
+      for (const value of parsed.global.archivedSessionIds) if (typeof value === "string") archived.add(value);
+    }
   } catch {
     return scanDiskFallback(limit);
   }
 
-  // 先把 sessionId → 会话日志文件 的索引建好（扫一次目录，86 个很快就完）
+  // 先把 sessionId → 会话日志文件 的索引建好（扫一次目录）
   const fileIndex = buildSessionFileIndex();
+  const projected = readProjectionStore(home);
 
-  const out: ScannedSession[] = [];
-  const seen = new Set<string>();
+  // 会话 → 工作区显示名（出现在多个工作区时取第一个）
+  const wsName = new Map<string, string>();
   for (const key of Object.keys(workspaces)) {
     const ws = workspaces[key];
     const projectName = (ws?.title || "").trim() || basename(ws?.path || key);
     for (const sessionId of ws?.sessionIds ?? []) {
       const id = String(sessionId);
-      if (!id.startsWith("session-") || seen.has(id)) continue;
-      seen.add(id);
+      if (!wsName.has(id)) wsName.set(id, projectName);
+    }
+  }
 
-      const uuid = id.replace(/^session-/, "");
-      let title = "";
-      let turns = 0;
-      let mtimeMs = 0;
+  const ids = new Set<string>([...wsName.keys(), ...fileIndex.keys()]);
+  const out: ScannedSession[] = [];
+  for (const id of ids) {
+    if (!id.startsWith("session-") || archived.has(id)) continue;
+    const uuid = id.replace(/^session-/, "");
+    let title = "";
+    let turns = 0;
+    let mtimeMs = 0;
 
-      // ② projcache（快）
+    const info = projected.get(id);
+    if (info !== undefined) {
+      title = info.title;
+      turns = info.turns;
+    }
+    // 旧版逐文件缓存（新版总文件没有这个 id 时兜底）
+    if (title === "" && turns === 0) {
       const cacheFile = pathJoin(cacheDir, `${uuid}.json`);
       if (existsSync(cacheFile)) {
         try {
@@ -162,36 +204,26 @@ export function scanAllSessions(limit = 80): ScannedSession[] {
           };
           title = typeof cache.record?.title?.val === "string" ? cache.record.title.val.trim() : "";
           turns = Number(cache.record?.rows?.sessionStats?.val?.turns ?? 0) || 0;
-          mtimeMs = statSize(cacheFile).mtimeMs;
         } catch {
-          /* 缓存坏了走 ③ */
+          /* 缓存坏了走日志 */
         }
       }
-
-      // ③ 回退读会话日志
-      const sessionFile = fileIndex.get(id);
-      if (!title && sessionFile) {
-        title = titleFromSessionFile(sessionFile);
-        if (!mtimeMs) {
-          try {
-            mtimeMs = statSize(sessionFile).mtimeMs;
-          } catch {
-            mtimeMs = 0;
-          }
-        }
-      } else if (sessionFile && !mtimeMs) {
-        try {
-          mtimeMs = statSize(sessionFile).mtimeMs;
-        } catch {
-          mtimeMs = 0;
-        }
-      }
-
-      // ④ 空会话（点错加号、从没说过话）：没标题也没轮次
-      if (!title && turns === 0) continue;
-
-      out.push({ id, title, workspace: projectName, mtimeMs });
     }
+
+    const sessionFile = fileIndex.get(id);
+    if (title === "" && sessionFile !== undefined) title = titleFromSessionFile(sessionFile);
+    if (sessionFile !== undefined) {
+      try {
+        mtimeMs = statSize(sessionFile).mtimeMs;
+      } catch {
+        mtimeMs = 0;
+      }
+    }
+
+    // 空会话（点错加号、从没说过话）：没标题也没轮次
+    if (title === "" && turns === 0) continue;
+
+    out.push({ id, title, workspace: wsName.get(id) ?? "", mtimeMs });
   }
 
   out.sort((a, b) => b.mtimeMs - a.mtimeMs);

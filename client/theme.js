@@ -91,7 +91,16 @@ export const S = {
     border: '1px solid var(--border-color, #d8d8d8)',
     opacity: 0.8,
   },
+  sessionList: {
+    maxHeight: 320,
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    border: '1px solid var(--border-color, #d8d8d8)',
+    borderRadius: 8,
+    padding: '4px 10px',
+  },
   sessionRow: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', fontSize: 13 },
+  aliasName: { fontWeight: 600 },
   mono: { fontFamily: 'ui-monospace, monospace', fontSize: 11, opacity: 0.5 },
   overlay: {
     position: 'fixed',

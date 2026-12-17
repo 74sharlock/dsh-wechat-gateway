@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 配置数据与通用 UI 状态：字段值、状态接口、提示文案。
  *
  * 所有会跨区块共享的东西都放在这里，其它 hook 通过返回值取用，
@@ -74,14 +74,17 @@ export function useSettings(env) {
 
   const patch = (key, value) => setConfig((prev) => ({ ...prev, [key]: value }))
 
-  /** 勾选/取消一个可派活会话：通讯录存的是「标题 → 会话 id」。 */
+  /** 勾选/取消一个可派活会话：通讯录存的是「显示名 → 会话 id」。 */
   const toggleSession = (id) => {
     const contacts = { ...(config.contacts || {}) }
-    const entry = Object.entries(contacts).find(([, value]) => String(value) === id)
-    if (entry) delete contacts[entry[0]]
-    else {
+    const matched = Object.entries(contacts).filter(([, value]) => String(value) === id)
+    if (matched.length > 0) {
+      // 同一个会话可能挂了多个显示名：取消时全摘掉，否则勾选框会一直显示已选
+      for (const [name] of matched) delete contacts[name]
+    } else {
       const row = sessions.find((s) => s.id === id)
-      contacts[(row && row.title) || id] = id
+      const alias = row && Array.isArray(row.aliases) && row.aliases.length > 0 ? row.aliases[0] : ''
+      contacts[alias || (row && row.title) || id] = id
     }
     patch('contacts', contacts)
   }
