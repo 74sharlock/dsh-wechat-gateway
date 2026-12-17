@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 微信通道网关：把微信接入 DSH。
  *
  * 收：长轮询 iLink getupdates，把消息投给绑定的 DSH 会话或聊天 bot；
@@ -108,7 +108,6 @@ export function apply(ctx: Context, userConfig: Record<string, unknown> = {}): v
   const gatewayState = createGatewayState({
     ctx,
     readConfig: readWechatConfig,
-    log: (msg) => console.log(`[gateway] ${msg}`),
   });
 
   // settings 页面里的改动不用重载插件 → 这里接住事件，立刻刷新运行时配置。

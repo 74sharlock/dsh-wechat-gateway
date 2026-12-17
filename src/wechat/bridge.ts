@@ -143,10 +143,9 @@ export class WechatBridge {
     this.ctx.logger.info(`gateway.wechat: ${msg}`);
   }
 
-  /** 生命周期日志（启动/停止），唯一允许出现在控制台的信息，不含任何内容。 */
+  /** 生命周期日志（启动/停止）：只进 logger，不往控制台打。 */
   logStartup(msg: string): void {
     this.ctx.logger.info(`gateway.wechat: ${msg}`);
-    console.log(`[gateway-wechat] ${msg}`);
   }
 
   logWarn(msg: string, err?: unknown): void {

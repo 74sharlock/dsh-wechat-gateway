@@ -229,7 +229,6 @@ export function officialToolNames(): ReadonlySet<string> {
     const scanned = scanOfficialToolNames(root);
     if (scanned.length > 0) {
       if (version !== undefined) writeCache(cacheFile(), { version, tools: scanned });
-      console.log(`[gateway] 已扫描官方工具清单：${scanned.length} 个`);
       memo = new Set(scanned);
       return memo;
     }

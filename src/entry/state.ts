@@ -31,9 +31,7 @@ export interface GatewayState {
 export function createGatewayState(opts: {
   ctx: Context;
   readConfig: () => WechatConfig | undefined;
-  log?: (msg: string) => void;
 }): GatewayState {
-  const log = opts.log ?? ((msg: string) => console.log(`[gateway] ${msg}`));
   const state: GatewayState = {
     bridge: null,
     wechatConfig: undefined,
@@ -49,7 +47,6 @@ export function createGatewayState(opts: {
         if (state.bridge) {
           state.bridge.stop();
           state.bridge = null;
-          log("WeChat channel stopped (no credentials)");
         }
         state.wechatConfig = undefined;
         return null;
@@ -58,12 +55,10 @@ export function createGatewayState(opts: {
         // 换绑：旧通道的待回复消息直接丢弃，不等待
         state.bridge.stop();
         state.bridge = null;
-        log("WeChat channel restarting (credentials changed)");
       }
       state.wechatConfig = cfg;
       state.bridge = new WechatBridge(opts.ctx, cfg);
       state.bridge.start();
-      log(`WeChat channel enabled (${cfg.configPath})`);
       return state.bridge;
     },
     stop() {

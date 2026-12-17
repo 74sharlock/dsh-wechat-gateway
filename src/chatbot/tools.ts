@@ -70,7 +70,6 @@ function blockUiOnlyTools(agent: Agent, disposers: Array<() => void>): void {
   if (typeof tools.restrict === "function") {
     try {
       disposers.push(tools.restrict({ deny: UI_ONLY_TOOLS }));
-      console.log(`[gateway] 人格会话已屏蔽界面专属工具：${UI_ONLY_TOOLS.join(",")}`);
     } catch (err) {
       console.warn(`[gateway] 工具限制不可用，改用执行拦截：${err instanceof Error ? err.message : String(err)}`);
     }
@@ -86,7 +85,6 @@ function blockUiOnlyTools(agent: Agent, disposers: Array<() => void>): void {
             : undefined
         )
       );
-      console.log(`[gateway] 已挂执行拦截：${UI_ONLY_TOOLS.join(",")}`);
     } catch {
       /* guard 也挂不上就只能靠提示词兜着 */
     }
@@ -125,12 +123,10 @@ function applyToolAllowlist(agent: Agent, deps: ChatToolDeps, disposers: Array<(
     }
     // 全部不勾：把所有宿主工具挡在外面，只留 bot 自己的工具
     disposers.push(tools.restrict({ deny: catalog.map((entry) => entry.name) }));
-    console.log("[gateway] bot 未勾选任何宿主工具，已全部屏蔽");
     return;
   }
   try {
     disposers.push(tools.restrict({ allow }));
-    console.log(`[gateway] bot 工具白名单已生效：${allow.length} 个`);
   } catch (err) {
     console.warn(`[gateway] bot 工具白名单生效失败：${err instanceof Error ? err.message : String(err)}`);
   }
@@ -203,9 +199,6 @@ export function ensureChatTools(agent: Agent, deps: ChatToolDeps): void {
   if (installed) {
     chatToolsInstalled.delete(key);
     installed.dispose();
-    console.log(`[gateway] 能力开关变化，已重装人格工具（${signature}）`);
-  } else {
-    console.log("[gateway] 投递前自检：人格工具已补注册");
   }
   registerChatTools(agent, deps);
 }

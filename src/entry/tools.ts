@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 给每个 root agent 注册工具：微信发送、聊天人格工具等。
  *
  * 依赖注入约定：对象引用不变的（ctx / toolDisposers）直接传值；
@@ -58,10 +58,6 @@ export function registerToolsForAgent(deps: ApplyToolsDeps, agent: any): void {
   const isChatBotSession = Boolean(botEntry && String(botEntry.sessionId) === agentId);
 
   // Register wechat_send tool if the WeChat channel is configured.
-  if (isChatBotSession) {
-    // 人格会话只留 chat_send：两个功能重叠的发送工具同时在场，模型会挑错
-    console.log("[gateway] 人格会话不注册 wechat_send（只留 chat_send）");
-  }
   if (deps.getBridge() && !isChatBotSession) {
     const wechatDispose = agent.ctx.tools.register(
       defineTool({
@@ -182,7 +178,6 @@ export function registerToolsForAgent(deps: ApplyToolsDeps, agent: any): void {
         });
         disposers.push(disposeChat);
         deps.ctx.logger.info(`gateway: chat tools registered for 「${bot.name}」`);
-        console.log("[gateway] 人格工具已就绪");
       }
     } catch (err) {
       deps.ctx.logger.warn(`gateway: chat tool registration failed: ${describeError(err)}`);

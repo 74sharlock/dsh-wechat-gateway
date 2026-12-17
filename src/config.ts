@@ -42,7 +42,6 @@ export function loadWechatConfig(explicitPath?: string): WechatConfig | undefine
     }
   }
   if (!raw || !loadedPath) {
-    console.log("[gateway] wechat.json not found, WeChat channel disabled");
     return undefined;
   }
 
