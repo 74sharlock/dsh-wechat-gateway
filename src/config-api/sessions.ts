@@ -103,29 +103,37 @@ export function titleFromSessionFile(file: string, maxBytes = 192 * 1024): strin
   }
 }
 
-/** 新版投影缓存（一个总文件）里每个会话的标题与轮次。 */
-function readProjectionStore(home: string): Map<string, { title: string; turns: number }> {
-  const out = new Map<string, { title: string; turns: number }>();
-  const storeFile = pathJoin(home, "storages", "session_projcache.json");
-  if (!existsSync(storeFile)) return out;
+/**
+ * 读一个会话的投影缓存文件（每个会话一个文件）。
+ *
+ * 新版文件名带 `session-` 前缀，标题在 record.rows.title.val；
+ * 旧版文件名是纯 uuid，标题在 record.title.val。两种都认。
+ */
+function readProjectionFile(file: string): { title: string; turns: number } | undefined {
+  if (!existsSync(file)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(storeFile, "utf-8")) as {
-      tables?: {
-        sessions?: Record<
-          string,
-          { rows?: { title?: { val?: unknown }; sessionStats?: { val?: { turns?: number } } } }
-        >;
+    const parsed = JSON.parse(readFileSync(file, "utf-8")) as {
+      record?: {
+        title?: { val?: unknown };
+        rows?: {
+          title?: { val?: unknown };
+          sessionStats?: { val?: { turns?: number } };
+        };
       };
     };
-    for (const [id, record] of Object.entries(parsed.tables?.sessions ?? {})) {
-      const title = typeof record?.rows?.title?.val === "string" ? record.rows.title.val.trim() : "";
-      const turns = Number(record?.rows?.sessionStats?.val?.turns ?? 0) || 0;
-      if (title !== "" || turns > 0) out.set(id, { title, turns });
-    }
+    const record = parsed.record;
+    const title =
+      typeof record?.rows?.title?.val === "string"
+        ? record.rows.title.val.trim()
+        : typeof record?.title?.val === "string"
+          ? record.title.val.trim()
+          : "";
+    const turns = Number(record?.rows?.sessionStats?.val?.turns ?? 0) || 0;
+    if (title === "" && turns === 0) return undefined;
+    return { title, turns };
   } catch {
-    /* 总文件坏了就当没有，走旧缓存/日志 */
+    return undefined;
   }
-  return out;
 }
 
 /**
@@ -136,8 +144,9 @@ function readProjectionStore(home: string): Map<string, { title: string; turns: 
  *      —— 只信 sessionIds 会漏掉没被工作区收录的会话；
  *   ② 归档判定看 workspace.json 的 global.archivedSessionIds
  *      —— 新版里归档会话仍留在 sessionIds 里，必须显式剔除；
- *   ③ 标题/轮次优先读投影缓存（新版总文件 session_projcache.json，旧版逐文件缓存兜底），
- *      都没有才回退读会话日志前 192KB 找 session/title；
+ *   ③ 标题/轮次优先读投影缓存（每个会话一个文件：storages/session_projcache/sessions/<id>.json），
+ *      读不到才回退读会话日志前 192KB 找 session/title；
+ *      —— 日志里的标题是历史值，会话改名后只有投影缓存才准；
  *   ④ 没标题也没轮次的当作空会话（点错加号建的），跳过。
  */
 export function scanAllSessions(limit = 500): ScannedSession[] {
@@ -164,7 +173,6 @@ export function scanAllSessions(limit = 500): ScannedSession[] {
 
   // 先把 sessionId → 会话日志文件 的索引建好（扫一次目录）
   const fileIndex = buildSessionFileIndex();
-  const projected = readProjectionStore(home);
 
   // 会话 → 工作区显示名（出现在多个工作区时取第一个）
   const wsName = new Map<string, string>();
@@ -186,28 +194,13 @@ export function scanAllSessions(limit = 500): ScannedSession[] {
     let turns = 0;
     let mtimeMs = 0;
 
-    const info = projected.get(id);
+    // 新版文件名带 session- 前缀；旧版是纯 uuid
+    const info =
+      readProjectionFile(pathJoin(cacheDir, `${id}.json`)) ??
+      readProjectionFile(pathJoin(cacheDir, `${uuid}.json`));
     if (info !== undefined) {
       title = info.title;
       turns = info.turns;
-    }
-    // 旧版逐文件缓存（新版总文件没有这个 id 时兜底）
-    if (title === "" && turns === 0) {
-      const cacheFile = pathJoin(cacheDir, `${uuid}.json`);
-      if (existsSync(cacheFile)) {
-        try {
-          const cache = JSON.parse(readFileSync(cacheFile, "utf-8")) as {
-            record?: {
-              title?: { val?: unknown };
-              rows?: { sessionStats?: { val?: { turns?: number } } };
-            };
-          };
-          title = typeof cache.record?.title?.val === "string" ? cache.record.title.val.trim() : "";
-          turns = Number(cache.record?.rows?.sessionStats?.val?.turns ?? 0) || 0;
-        } catch {
-          /* 缓存坏了走日志 */
-        }
-      }
     }
 
     const sessionFile = fileIndex.get(id);

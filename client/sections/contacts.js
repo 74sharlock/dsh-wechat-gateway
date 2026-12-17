@@ -25,9 +25,8 @@ export function renderContacts(React, props) {
       ? React.createElement(
           'div',
           { style: S.sessionList },
-          sessions.map((row) => {
-            const alias = Array.isArray(row.aliases) && row.aliases.length > 0 ? row.aliases.join(' / ') : ''
-            return React.createElement(
+          sessions.map((row) =>
+            React.createElement(
               'label',
               { key: row.id, style: S.sessionRow },
               React.createElement('input', {
@@ -36,12 +35,11 @@ export function renderContacts(React, props) {
                 onChange: () => toggleSession(row.id),
               }),
               React.createElement('span', { style: row.live ? S.badgeOk : { opacity: 0.45 } }, row.live ? '●' : '○'),
-              React.createElement('span', { style: alias ? S.aliasName : null }, alias || row.title),
-              alias ? React.createElement('span', { style: S.mono }, row.title) : null,
+              React.createElement('span', null, row.title),
               row.workspace ? React.createElement('span', { style: S.mono }, row.workspace) : null,
               React.createElement('span', { style: S.mono }, row.id.slice(0, 14) + '…')
             )
-          })
+          )
         )
       : null
   )

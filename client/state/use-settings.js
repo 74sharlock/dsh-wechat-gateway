@@ -83,8 +83,7 @@ export function useSettings(env) {
       for (const [name] of matched) delete contacts[name]
     } else {
       const row = sessions.find((s) => s.id === id)
-      const alias = row && Array.isArray(row.aliases) && row.aliases.length > 0 ? row.aliases[0] : ''
-      contacts[alias || (row && row.title) || id] = id
+      contacts[(row && row.title) || id] = id
     }
     patch('contacts', contacts)
   }

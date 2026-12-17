@@ -44,15 +44,6 @@ export function makeSessionsRoutes(
     }
     const contacts = currentConfig().contacts ?? {};
     const selected = new Set(Object.values(contacts).map((v) => String(v)));
-    // 通讯录显示名（bot 派活时用的名字）→ 可能一个会话挂了多个名字
-    const aliases = new Map<string, string[]>();
-    for (const [name, value] of Object.entries(contacts)) {
-      const id = String(value);
-      const list = aliases.get(id);
-      if (list === undefined) aliases.set(id, [name]);
-      else if (!list.includes(name)) list.push(name);
-    }
-    const aliasesOf = (id: string): string[] => aliases.get(id) ?? [];
 
     // 磁盘扫描：这样离线会话也能列出来（只用 agents.roots 只能看到活着的）
     const scanned = scanAllSessions(500);
@@ -75,7 +66,6 @@ export function makeSessionsRoutes(
         workspace: row.workspace,
         live: liveIds.has(row.id),
         selected: selected.has(row.id),
-        aliases: aliasesOf(row.id),
       }));
 
     // 补上「活着但磁盘还没落盘」的新会话（刚建的会话可能还没写文件）
@@ -95,7 +85,6 @@ export function makeSessionsRoutes(
         workspace: "",
         live: true,
         selected: selected.has(id),
-        aliases: aliasesOf(id),
       });
     }
 
