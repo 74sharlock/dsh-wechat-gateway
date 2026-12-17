@@ -109,30 +109,69 @@ export function isWriteLike(name: string): boolean {
   return WRITE_LIKE_PATTERN.test(name);
 }
 
+/** 宿主工具定义里本文件用到的字段。 */
+interface HostToolDefinition {
+  name?: string;
+  description?: string;
+}
+
+/**
+ * 宿主 tools 服务里「某作用域能看见哪些工具」的读口。
+ *
+ * 旧版只有 view(scope)（返回 { visible: Map }）；新版把它拆成 visible(scope)
+ * （直接返回 Map）和 getAll(scope)（返回定义数组）。
+ */
+interface HostToolLookup {
+  view?: (scope?: unknown) => { visible?: Map<string, HostToolDefinition> } | undefined;
+  visible?: (scope?: unknown) => Map<string, HostToolDefinition> | undefined;
+  getAll?: (scope?: unknown) => ReadonlyArray<HostToolDefinition> | undefined;
+}
+
 /**
  * 若干作用域能看到的工具表并集：name → definition。拿不到就返回空表。
  *
  * 为什么要并集：宿主一部分工具（读写文件、执行命令这类）注册在插件自己的作用域里，
  * 只有沿着 agent 的作用域链才解析得到；不同 agent 挂的插件不一样，只看一个会漏。
+ *
+ * 读口按宿主实际提供的那一个取：有 view 用 view（旧版），否则 visible，再否则 getAll。
+ * 某个读口抛错时按「拿不到清单」处理，不让一次读取失败把整轮工具注册拖垮。
  */
 function visibleToolDefinitions(
   hostCtx: { get?: (name: string) => unknown } | undefined,
   scopes: readonly unknown[]
 ): Map<string, { description?: string }> {
-  const service = hostCtx?.get?.("tools") as
-    | {
-        view?: (scope?: unknown) => { visible?: Map<string, { description?: string }> };
-      }
-    | undefined;
+  const service = hostCtx?.get?.("tools") as HostToolLookup | undefined;
   const merged = new Map<string, { description?: string }>();
-  const add = (visible: unknown): void => {
-    if (!(visible instanceof Map)) return;
-    for (const [name, definition] of visible as Map<string, { description?: string }>) {
-      if (!merged.has(name)) merged.set(name, definition);
+  const addEntry = (name: unknown, definition: HostToolDefinition | undefined): void => {
+    if (typeof name !== "string" || merged.has(name)) return;
+    merged.set(name, definition ?? {});
+  };
+  const addScope = (scope: unknown): void => {
+    try {
+      const view = service?.view?.(scope);
+      if (view !== undefined) {
+        if (view.visible instanceof Map) {
+          for (const [name, definition] of view.visible) addEntry(name, definition);
+        }
+        return;
+      }
+      const visible = service?.visible?.(scope);
+      if (visible !== undefined) {
+        if (visible instanceof Map) {
+          for (const [name, definition] of visible) addEntry(name, definition);
+        }
+        return;
+      }
+      const all = service?.getAll?.(scope);
+      if (Array.isArray(all)) {
+        for (const definition of all) addEntry(definition?.name, definition);
+      }
+    } catch {
+      /* 读不到就保持原样：宁可 skipped，也不因为清单读取失败打断工具注册 */
     }
   };
-  add(service?.view?.(undefined)?.visible);
-  for (const scope of scopes) add(service?.view?.(scope)?.visible);
+  addScope(undefined);
+  for (const scope of scopes) addScope(scope);
   return merged;
 }
 
