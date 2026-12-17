@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 聊天 bot 的工具集注册。
  *
  * 能力开关在这里落地：被关掉的能力不注册工具，模型就连"有这个工具"都看不到。
@@ -20,6 +20,7 @@ import { flag, runtimeDefaults } from "./config.js";
 import { registerChatSend, registerNotifySession, registerRemind } from "./tools/chat.js";
 import { registerRemember, registerRecall } from "./tools/memory.js";
 import { collectToolCatalog, resolveAllowlist } from "./tool-catalog.js";
+import { officialToolNames } from "./official-tools.js";
 import {
   registerFindImages,
   registerLookImage,
@@ -106,14 +107,22 @@ function applyToolAllowlist(agent: Agent, deps: ChatToolDeps, disposers: Array<(
     console.warn("[gateway] 读不到宿主工具清单，跳过 bot 工具白名单");
     return;
   }
-  const allow = resolveAllowlist(catalog, runtimeDefaults.botTools).filter(
-    (name) => !UI_ONLY_TOOLS.includes(name)
-  );
+  if (officialToolNames().size === 0) {
+    console.warn("[gateway] 拿不到官方工具清单，跳过 bot 工具白名单");
+    return;
+  }
+  const selected = runtimeDefaults.botTools;
+  const allow = resolveAllowlist(catalog, selected).filter((name) => !UI_ONLY_TOOLS.includes(name));
   const tools = (agent as unknown as {
     ctx?: { tools?: { restrict?: (filter: { allow?: string[]; deny?: string[] }) => () => void } };
   }).ctx?.tools;
   if (typeof tools?.restrict !== "function") return;
   if (allow.length === 0) {
+    if (!Array.isArray(selected) || selected.length === 0) {
+      // 没有用户选择、默认也算不出能放行的工具：当拿不到清单处理，不要全屏蔽
+      console.warn("[gateway] 算不出默认可放行的工具清单，跳过 bot 工具白名单");
+      return;
+    }
     // 全部不勾：把所有宿主工具挡在外面，只留 bot 自己的工具
     disposers.push(tools.restrict({ deny: catalog.map((entry) => entry.name) }));
     console.log("[gateway] bot 未勾选任何宿主工具，已全部屏蔽");

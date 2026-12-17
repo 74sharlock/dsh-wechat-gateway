@@ -1,70 +1,11 @@
 /**
  * bot 可勾选的工具目录。
  *
- * 宿主不向外暴露「某个工具是谁注册的」，所以这里用一份内置工具名清单做划分：
- * 清单内算「DeepSeek Harness 自带」，清单外算「第三方插件提供」。清单需要随宿主
- * 版本更新——新增的内置工具在更新前会落进第三方组（默认不勾），这比反过来
- * （把陌生工具当自带默认放行）安全。
+ * 宿主不向外暴露「某个工具是谁注册的」：装在本机 DSH 里的 @deepseek-ai 包提供的
+ * 算「DeepSeek Harness 自带」，其余算「第三方插件提供」。官方工具名由
+ * official-tools 在运行时现读，不写死。
  */
-
-/** 宿主自带工具的名字。由宿主各 dsh-tool-* 包声明的 name 汇总而来。 */
-export const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "ask_user_question",
-  "bash",
-  "cordis_inspect_list",
-  "cordis_inspect_query",
-  "create_goal",
-  "create_worktree",
-  "edit",
-  "get_goal",
-  "glob",
-  "grep",
-  "interrupt_agent",
-  "job_kill",
-  "job_list",
-  "job_output",
-  "list_agents",
-  "list_mcp_resource_templates",
-  "list_mcp_resources",
-  "list_subagent_models",
-  "load_workspace_dependencies",
-  "present",
-  "pwsh",
-  "ralph",
-  "read",
-  "read_image",
-  "read_mcp_resource",
-  "schedule_create",
-  "schedule_delete",
-  "schedule_list",
-  "schedule_update",
-  "send_message",
-  "session_event_read",
-  "session_event_search",
-  "session_event_trace",
-  "session_search",
-  "session_trace",
-  "skill",
-  "spawn_teammate",
-  "str_replace_editor",
-  "team_task_create",
-  "team_task_get",
-  "team_task_list",
-  "team_task_update",
-  "terminal_close",
-  "terminal_list",
-  "terminal_open",
-  "terminal_read",
-  "terminal_send",
-  "terminal_signal",
-  "todo_write",
-  "update_goal",
-  "wait_agent",
-  "web_fetch",
-  "web_search",
-  "working_directory",
-  "write",
-]);
+import { officialToolNames } from "./official-tools.js";
 
 /**
  * 会改动这台机器或对外发消息的工具名特征。
@@ -192,7 +133,7 @@ export function collectToolCatalog(
     entries.push({
       name,
       description,
-      group: BUILTIN_TOOL_NAMES.has(name) ? "builtin" : "third",
+      group: officialToolNames().has(name) ? "builtin" : "third",
       writeLike: isWriteLike(name),
     });
   }
