@@ -23,6 +23,7 @@
 
 import { readSessionTitle } from "../../session-info.js";
 import { CONFIG_API_BASE, jsonResponse, listDir, scanAllSessions } from "../../config-api.js";
+import { listSessionsFromHost } from "../../host-sessions.js";
 
 
 
@@ -45,8 +46,6 @@ export function makeSessionsRoutes(
     const contacts = currentConfig().contacts ?? {};
     const selected = new Set(Object.values(contacts).map((v) => String(v)));
 
-    // 磁盘扫描：这样离线会话也能列出来（只用 agents.roots 只能看到活着的）
-    const scanned = scanAllSessions(500);
     const liveIds = new Set<string>();
     try {
       for (const agent of rootsOf(deps.ctx)) liveIds.add(String(agent.id));
@@ -58,11 +57,22 @@ export function makeSessionsRoutes(
     const selfBot = currentBot();
     const selfId = selfBot?.sessionId ? String(selfBot.sessionId) : "";
 
-    const rows = scanned
+    // 优先走宿主会话接口（含离线会话 + 最新标题 + 归档集合）；服务不可用才退回磁盘扫描
+    const hostRows = await listSessionsFromHost(deps.ctx, 500);
+    const baseRows =
+      hostRows !== undefined
+        ? hostRows
+        : scanAllSessions(500).map((row) => ({
+            id: row.id,
+            title: row.title || "(未命名)",
+            workspace: row.workspace,
+          }));
+
+    const rows = baseRows
       .filter((row) => row.id !== selfId)
       .map((row) => ({
         id: row.id,
-        title: row.title || "(未命名)",
+        title: row.title,
         workspace: row.workspace,
         live: liveIds.has(row.id),
         selected: selected.has(row.id),
