@@ -1,6 +1,6 @@
 {
     "name": "dsh-wechat-gateway",
-    "version": "0.2.3",
+    "version": "0.2.4",
     "description": "把微信接入 DeepSeek Harness：扫码绑定后，手机上发指令、收结果，可选用自定义人格的聊天 bot。",
     "repository": {
         "type": "git",
