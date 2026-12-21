@@ -111,7 +111,9 @@ export function registerWebRoutes(deps: WebRoutesDeps, httpCtx: unknown): void {
   ];
   for (const [routePath, handler] of routes) {
     try {
-      const dispose = server.register({ kind: "exact", path: routePath, handler });
+      // auth: "required" 让宿主路由准入先验一边（要求已认证的 Peer），0.2.3+ 生效；
+      // 包里的 engines.dsh 也据此收窄，不让老版本装上来绕过。
+      const dispose = server.register({ kind: "exact", path: routePath, handler, auth: "required" });
       deps.ctx.effect(() => dispose, `wechat-gateway.endpoint:${routePath}`);
     } catch (err) {
       deps.ctx.logger.warn(`gateway: 端点注册失败 ${routePath}：${describeError(err)}`);
