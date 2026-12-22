@@ -10,6 +10,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { loadWechatConfig } from "./config.js";
 import { WechatBridge } from "./wechat.js";
 import { setRuntimeDefaults } from "./chatbot.js";
+import { markScheduleTurn } from "./chatbot/agent.js";
 import { CONFIG_DEFAULTS, plainConfig, type GatewayConfig } from "./entry/schema.js";
 import { describeError } from "./entry/helpers.js";
 import { createGatewayState } from "./entry/state.js";
@@ -179,6 +180,22 @@ export function apply(ctx: Context, userConfig: Record<string, unknown> = {}): v
     registerToolsForAgent(agent);
     return undefined;
   });
+
+  // 定时提醒投递到会话的回合（source.kind === "schedule"，正文以 [SCHEDULE REMINDER 开头）
+  // 也要允许 chat_send / send_image。记下每个 agent 最近一次从 inbox 领取到的消息是不是提醒；
+  // 不是（用户发的、变更通知等）就收回许可。
+  ctx.on("agent/inbox/claimed", ((payload: {
+    agent?: object;
+    message?: { source?: { kind?: string }; content?: Array<{ text?: unknown }> };
+  }) => {
+    if (!payload?.agent) return;
+    const message = payload.message;
+    const text = Array.isArray(message?.content)
+      ? message.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n")
+      : "";
+    const isReminder = message?.source?.kind === "schedule" && text.startsWith("[SCHEDULE REMINDER");
+    markScheduleTurn(payload.agent, isReminder);
+  }) as never);
 
   // 凭据文件被改动（手改、重新扫码写入）→ 刷新缓存与通道
   const credentialPath = readWechatConfig()?.configPath;

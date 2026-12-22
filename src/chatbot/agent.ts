@@ -35,13 +35,16 @@ import { currentChatToolBridge, stripWechatSend } from "../tool-registry.js";
  * 三条都拿不到时由调用方报错，不要建出一个注定跑不起来的会话。
  */
 /**
- * 「本轮是不是由微信消息触发」的标记。
+ * 「本轮能不能往微信发」的标记。
  *
- * 渠道由网关决定，不交给 bot 自己判断：chat_send / send_image 只在这个集合里放行，
- * 否则（比如用户在 Web UI 里直接跟这个会话说话）一律拒绝发送。
+ * 两种来源允许：
+ *   - 微信消息触发的回合（deliverToActiveBot 时打点）
+ *   - 定时任务投递到会话的回合（消息 source.kind === "schedule"，领取消息时打点）
+ * 其它来源（比如用户在 Web UI 里直接跟这个会话说话）一律拒绝发送。
  * 用 WeakSet 是为了不长期持有 agent 对象。
  */
 const wechatTurns = new WeakSet<object>();
+const scheduleTurns = new WeakSet<object>();
 
 export function markWechatTurn(agent: object): void {
   wechatTurns.add(agent);
@@ -51,8 +54,14 @@ export function clearWechatTurn(agent: object): void {
   wechatTurns.delete(agent);
 }
 
+/** 定时提醒触发的回合也允许往微信发；非 schedule 来源领取消息时收回。 */
+export function markScheduleTurn(agent: object, on: boolean): void {
+  if (on) scheduleTurns.add(agent);
+  else scheduleTurns.delete(agent);
+}
+
 export function isWechatTurn(agent: object | undefined): boolean {
-  return agent ? wechatTurns.has(agent) : false;
+  return agent ? wechatTurns.has(agent) || scheduleTurns.has(agent) : false;
 }
 
 export function resolveChatAgentOptions(
