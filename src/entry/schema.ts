@@ -76,7 +76,7 @@ export const Config = Schema.object({
   botTools: Schema.array(Schema.string())
     .default([])
     .extra("volatile", true)
-    .description("bot 可用的宿主工具名；留空 = 默认只放开只读类工具"),
+    .description("bot 可用的宿主工具名；留空 = 默认放开对话基本功能（读/搜索/技能/定时/待办/目标等）"),
 
   botMemoryMode: Schema.union([
     Schema.const("auto").description("自动（记忆少时全文注入，多了改摘要 + 按需展开）"),

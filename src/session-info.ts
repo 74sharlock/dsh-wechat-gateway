@@ -34,8 +34,32 @@ function clean(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/**
+ * 从任意 ctx 里取服务：先走 ctx.get（不受 inject 限制），再退回属性访问。
+ *
+ * 用属性访问拿没在 inject 里的服务，cordis 4 会直接抛
+ * `cannot get property "xxx" without inject`。agent.ctx 这种派生上下文里读
+ * sessionTitle 就会踩到，所以统一从这里取。
+ */
+function serviceOf<T>(ctx: unknown, name: string): T | undefined {
+  const c = ctx as { get?: (key: string) => unknown } | undefined;
+  try {
+    if (typeof c?.get === "function") {
+      const viaGet = c.get(name);
+      if (viaGet !== undefined) return viaGet as T;
+    }
+  } catch {
+    /* 落回属性访问 */
+  }
+  try {
+    return (ctx as Record<string, unknown> | undefined)?.[name] as T | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function sessionTitleService(ctx: Context): SessionTitleServiceLike | undefined {
-  return (ctx as unknown as { sessionTitle?: SessionTitleServiceLike }).sessionTitle;
+  return serviceOf<SessionTitleServiceLike>(ctx, "sessionTitle");
 }
 
 /** ① 服务路径。 */
@@ -112,7 +136,7 @@ export function readSessionTitle(ctx: Context, agent: Agent): string | null {
  * 也不能因为方法不存在直接把插件启动搞挂。
  */
 export function rootsOf(ctx: unknown): Agent[] {
-  const agents = (ctx as { agents?: { roots?: () => Agent[]; list?: () => Agent[] } }).agents;
+  const agents = serviceOf<{ roots?: () => Agent[]; list?: () => Agent[] }>(ctx, "agents");
   if (!agents) return [];
   try {
     if (typeof agents.roots === "function") {
@@ -142,9 +166,7 @@ export function rootsOf(ctx: unknown): Agent[] {
  * 所以**展示用**必须走 `list`；roots 只用于"默认注入目标"这类顶层语义。
  */
 export function listLiveAgents(ctx: Context): Agent[] {
-  const agents = (ctx as unknown as {
-    agents?: { list?: () => Agent[]; roots?: () => Agent[] };
-  }).agents;
+  const agents = serviceOf<{ list?: () => Agent[]; roots?: () => Agent[] }>(ctx, "agents");
   try {
     if (typeof agents?.list === "function") {
       const all = agents.list();

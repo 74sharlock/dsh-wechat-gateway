@@ -1,4 +1,4 @@
-﻿/** 聊天人格工具：chat_send / notify_session / remind。 */
+/** 聊天人格工具：chat_send / notify_session / remind。 */
 /**
  * 从 chatbot/wechat 主文件拆出的模块：registerChatTools
  *
@@ -64,14 +64,29 @@ export function registerChatSend(tools: ToolRegisterApi, deps: ChatToolDeps, age
   )
 }
 
+interface ScheduleEntryLike {
+  id?: unknown;
+  title?: unknown;
+  prompt?: unknown;
+  status?: unknown;
+  scheduledAt?: unknown;
+  target?: { sessionId?: unknown } | null;
+}
+
+interface ScheduleLike {
+  create: (request: Record<string, unknown>, actorSessionId?: unknown) => Promise<ScheduleEntryLike>;
+  list: (request?: Record<string, unknown>) => Promise<{ items?: ScheduleEntryLike[] } | ScheduleEntryLike[]>;
+  edit: (request: Record<string, unknown>, actorSessionId?: unknown) => Promise<Record<string, unknown>>;
+}
+
 export function registerRemind(tools: ToolRegisterApi, deps: ChatToolDeps, agent: Agent): () => void {
   return tools.register(
     defineTool({
       name: "remind",
       description:
         `给自己设置/查看/取消定时任务。到点时 DSH 会唤醒你，你就能主动给${userLabel()}发消息——` +
-        "比如「每天早上 7 点叫他起床」「2 小时后提醒他喝水」。三选一：after_minutes（多少分钟后一次）、" +
-        "every_hours（每隔几小时）、daily_at（每天 HH:mm）。",
+        "比如「每天早上 7 点叫他起床」「2 小时后提醒他喝水」「2027-01-16 08:30 提醒他抢票」。四选一：" +
+        "at（指定具体时间，ISO 8601 带时区）、after_minutes（多少分钟后一次）、every_hours（每隔几小时）、daily_at（每天 HH:mm）。",
       parameters: {
         action: {
           type: "string",
@@ -79,6 +94,7 @@ export function registerRemind(tools: ToolRegisterApi, deps: ChatToolDeps, agent
           description: "create 新建 / list 查看 / delete 取消",
         },
         text: { type: "string", description: "create 必填：到点时要做的事（会作为唤醒你的提示）" },
+        at: { type: "string", description: "一次性：具体时间，ISO 8601 带时区，如 2027-01-16T08:30:00+08:00" },
         after_minutes: { type: "number", description: "一次性：多少分钟之后" },
         every_hours: { type: "number", description: "周期：每隔多少小时" },
         daily_at: { type: "string", description: "每天几点，格式 HH:mm，按本地时区" },
@@ -98,6 +114,7 @@ export function registerRemind(tools: ToolRegisterApi, deps: ChatToolDeps, agent
       async execute(args: {
         action?: string;
         text?: string;
+        at?: string;
         after_minutes?: number;
         every_hours?: number;
         daily_at?: string;
@@ -107,54 +124,72 @@ export function registerRemind(tools: ToolRegisterApi, deps: ChatToolDeps, agent
         const bot = activeBotEntry(config);
         if (!bot) return { ok: false, detail: "还没有聊天人格" };
         const agentCtx = (agent as unknown as { ctx: { get?: (name: string) => unknown } }).ctx;
-        const schedule = (deps.hostCtx?.get?.("schedule") ?? agentCtx.get?.("schedule")) as
-          | {
-              create: (sessionId: unknown, request: Record<string, unknown>) => Promise<{ id?: string }>;
-              list: (request: { sessionId: unknown }) => Promise<Array<{ id?: string; title?: string; prompt?: string }>>;
-              delete: (request: { sessionId: unknown; id: unknown }) => Promise<unknown>;
-            }
-          | undefined;
+        const schedule = (deps.hostCtx?.get?.("schedule") ?? agentCtx.get?.("schedule")) as ScheduleLike | undefined;
         if (!schedule) return { ok: false, detail: "定时服务不可用（该会话没挂 schedule）" };
         const sid = bot.sessionId as unknown;
         const action = String(args.action ?? "create").toLowerCase();
 
-        if (action === "list") {
-          const items = await schedule.list({ sessionId: sid });
-          if (items.length === 0) return { ok: true, detail: "现在没有任何定时任务" };
-          const lines = items.map((it) => `- ${it.id}：${it.title ?? ""}（${it.prompt ?? ""}）`);
-          return { ok: true, detail: lines.join("\n") };
-        }
+        try {
+          if (action === "list") {
+            const page = await schedule.list({ limit: 200 });
+            const items: ScheduleEntryLike[] = Array.isArray(page) ? page : Array.isArray(page?.items) ? page.items : [];
+            const mine = items.filter((it) => String(it?.target?.sessionId ?? "") === String(sid));
+            if (mine.length === 0) return { ok: true, detail: "现在没有任何定时任务" };
+            const lines = mine.map(
+              (it) =>
+                `- ${String(it.id ?? "")}：${String(it.title ?? "")}（${String(it.prompt ?? "")}）` +
+                `${it.status ? ` [${String(it.status)}]` : ""}` +
+                `${typeof it.scheduledAt === "string" ? `，下次 ${it.scheduledAt}` : ""}`
+            );
+            return { ok: true, detail: lines.join("\n") };
+          }
 
-        if (action === "delete") {
-          const id = String(args.id ?? "").trim();
-          if (!id) return { ok: false, detail: "缺 id，先用 action=list 看看有哪些" };
-          await schedule.delete({ sessionId: sid, id: id as unknown });
-          return { ok: true, detail: `已取消 ${id}` };
-        }
+          if (action === "delete") {
+            const id = String(args.id ?? "").trim();
+            if (!id) return { ok: false, detail: "缺 id，先用 action=list 看看有哪些" };
+            const result = await schedule.edit({ id, action: "delete" });
+            if (result && result.code === "schedule_not_found") return { ok: false, detail: `没有找到定时任务 ${id}` };
+            return { ok: true, detail: `已取消 ${id}` };
+          }
 
-        const text = String(args.text ?? "").trim();
-        if (!text) return { ok: false, detail: "create 需要 text（到点要做的事）" };
-        const request: Record<string, unknown> = { title: text.slice(0, 60), prompt: text };
-        if (typeof args.after_minutes === "number" && args.after_minutes > 0) {
-          request.after_seconds = Math.round(args.after_minutes * 60);
-        } else if (typeof args.every_hours === "number" && args.every_hours > 0) {
-          request.every_seconds = Math.round(args.every_hours * 3600);
-        } else if (typeof args.daily_at === "string" && /^\d{1,2}:\d{2}$/.test(args.daily_at.trim())) {
-          const [hour, minute] = args.daily_at.trim().split(":").map((v) => Number(v));
-          const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
-          request.daily = { time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`, time_zone: timeZone };
-        } else {
-          return { ok: false, detail: "要指定 after_minutes / every_hours / daily_at 其中一个" };
+          const text = String(args.text ?? "").trim();
+          if (!text) return { ok: false, detail: "create 需要 text（到点要做的事）" };
+          let timing: Record<string, unknown>;
+          const at = typeof args.at === "string" ? args.at.trim() : "";
+          if (at !== "") {
+            if (Number.isNaN(Date.parse(at))) {
+              return { ok: false, detail: "at 要写带时区的 ISO 时间，比如 2027-01-16T08:30:00+08:00" };
+            }
+            timing = { kind: "at", at };
+          } else if (typeof args.after_minutes === "number" && args.after_minutes > 0) {
+            timing = { kind: "after", after_seconds: Math.round(args.after_minutes * 60) };
+          } else if (typeof args.every_hours === "number" && args.every_hours > 0) {
+            timing = { kind: "every", every_seconds: Math.round(args.every_hours * 3600) };
+          } else if (typeof args.daily_at === "string" && /^\d{1,2}:\d{2}$/.test(args.daily_at.trim())) {
+            const [hour, minute] = args.daily_at.trim().split(":").map((v) => Number(v));
+            const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
+            timing = {
+              kind: "daily",
+              daily: { time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`, time_zone: timeZone },
+            };
+          } else {
+            return { ok: false, detail: "要指定 at / after_minutes / every_hours / daily_at 其中一个" };
+          }
+          const record = await schedule.create(
+            { title: text.slice(0, 120), prompt: text, timing, target: { kind: "session", sessionId: sid } },
+            sid
+          );
+          return { ok: true, detail: `已设置定时任务 ${String(record?.id ?? "")}：${text}` };
+        } catch (err) {
+          return { ok: false, detail: `定时任务操作失败：${err instanceof Error ? err.message : String(err)}` };
         }
-        const record = await schedule.create(sid, request);
-        return { ok: true, detail: `已设置定时任务 ${record?.id ?? ""}：${text}` };
       },
       presentCall: () => ({ card: "generic", title: "Schedule reminder", kind: "other" }),
     })
   )
 }
 
-export function registerNotifySession(tools: ToolRegisterApi, _deps: ChatToolDeps, agent: Agent): () => void {
+export function registerNotifySession(tools: ToolRegisterApi, deps: ChatToolDeps, agent: Agent): () => void {
   return tools.register(
     defineTool({
       name: "notify_session",
@@ -180,10 +215,11 @@ export function registerNotifySession(tools: ToolRegisterApi, _deps: ChatToolDep
       async execute(args: { action?: string; target?: string; text?: string }) {
         const config = loadChatbotConfig();
         const bot = activeBotEntry(config);
-        const roots = listLiveAgents((agent as unknown as { ctx: Context }).ctx);
+        // 优先用插件自己的 host ctx：agent.ctx 没声明 sessionTitle 的 inject，属性访问会直接抛
+        const hostCtx = (deps.hostCtx as unknown as Context | undefined) ?? (agent as unknown as { ctx: Context }).ctx;
+        const roots = listLiveAgents(hostCtx);
         if (String(args.action ?? "list").toLowerCase() === "list") {
-          const listCtx = (agent as unknown as { ctx: Context }).ctx;
-          const lines = roots.map((a, i) => `  ${i + 1}. ${readSessionTitle(listCtx, a) ?? "(未命名)"}`);
+          const lines = roots.map((a, i) => `  ${i + 1}. ${readSessionTitle(hostCtx, a) ?? "(未命名)"}`);
           // 通讯录里记了 sessionId、但当前不在内存的人：发消息会自动唤醒
           const contacts = normalizeContacts(loadChatbotConfig().contacts as Record<string, unknown> | undefined);
           const liveIds = new Set(roots.map((a) => String(a.id)));
@@ -199,7 +235,6 @@ export function registerNotifySession(tools: ToolRegisterApi, _deps: ChatToolDep
         const targetText = String(args.target ?? "").trim();
         const text = String(args.text ?? "").trim();
         if (!targetText || !text) return { ok: false, detail: "send 需要 target 和 text" };
-        const hostCtx = (agent as unknown as { ctx: Context }).ctx;
         const resolved = resolveSessionTarget(
           roots,
           targetText,
@@ -215,14 +250,12 @@ export function registerNotifySession(tools: ToolRegisterApi, _deps: ChatToolDep
           const contact = findContact(contacts, targetText);
           const sid = contact?.entry.sessionId ?? (/^session-[0-9a-z-]{6,}$/i.test(targetText) ? targetText : undefined);
           if (sid) {
-            const agentRegistry = (agent as unknown as {
-              ctx: {
-                agents: {
-                  get: (id: unknown) => Agent | undefined;
-                  resume?: (options: { resumeSessionId: string; agentOptions?: Record<string, unknown> }) => Promise<{ agent: Agent }>;
-                };
+            const agentRegistry = (hostCtx as unknown as {
+              agents: {
+                get: (id: unknown) => Agent | undefined;
+                resume?: (options: { resumeSessionId: string; agentOptions?: Record<string, unknown> }) => Promise<{ agent: Agent }>;
               };
-            }).ctx.agents;
+            }).agents;
             picked = agentRegistry.get(sid);
             if (!picked && typeof agentRegistry.resume === "function") {
               try {
@@ -257,7 +290,7 @@ export function registerNotifySession(tools: ToolRegisterApi, _deps: ChatToolDep
             source: { kind: "plugin:gateway" } as unknown as Parameters<typeof createUserMessage>[0]["source"],
           })
         );
-        const finalTitle = readSessionTitle((agent as unknown as { ctx: Context }).ctx, picked) ?? String(picked.id);
+        const finalTitle = readSessionTitle(hostCtx, picked) ?? String(picked.id);
         return { ok: true, detail: `已发给 ${finalTitle}${wakeNote}` };
       },
       presentCall: () => ({ card: "generic", title: "Notify session", kind: "other" }),

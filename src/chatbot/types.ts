@@ -34,7 +34,7 @@ export interface ChatbotConfig {
    * 用户说的称呼和会话实际标题常常对不上（别名 vs 标题），靠这张表才能命中。
    */
   contacts?: Record<string, string[] | ContactEntry>;
-  /** bot 可用的宿主工具名；空 = 用默认勾选（只读类） */
+  /** bot 可用的宿主工具名；空 = 用默认勾选（对话基本功能） */
   botTools?: string[];
 }
 
@@ -55,7 +55,7 @@ export interface RuntimeDefaults {
   contacts?: Record<string, string>;
   /** 允许派活给其它会话（默认 false —— bot 能指挥用户的其他会话，是安全边界） */
   allowDispatch?: boolean;
-  /** bot 可用的宿主工具名；空 = 用默认勾选（只读类） */
+  /** bot 可用的宿主工具名；空 = 用默认勾选（对话基本功能） */
   botTools?: string[];
   /** 启用长期记忆（关掉则不注入 MEMORY.md、不注册 remember/recall） */
   memory?: boolean;

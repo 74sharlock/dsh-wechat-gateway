@@ -45,9 +45,24 @@ export interface ToolCatalogEntry {
   writeLike: boolean;
 }
 
+/**
+ * 对话的基本功能（默认勾选）里，名字带写操作词的那几个：
+ *   - 定时器：schedule_create / schedule_edit（只改宿主的定时任务）
+ *   - 会话内计划/目标：todo_write / create_goal / update_goal（只改当前会话的待办与目标）
+ * 它们不动文件、不执行命令、不对外发送，不能按"写类"挡掉；
+ * 其余自带工具里名字不带写操作词的（读/搜索/技能/子代理只读等）本来就默认勾选。
+ */
+const BASIC_CHAT_WRITE_NAMED_TOOLS: ReadonlySet<string> = new Set([
+  "schedule_create",
+  "schedule_edit",
+  "todo_write",
+  "create_goal",
+  "update_goal",
+]);
+
 /** 工具名是否属于「会改动机器或对外发送」那一类。 */
 export function isWriteLike(name: string): boolean {
-  return WRITE_LIKE_PATTERN.test(name);
+  return !BASIC_CHAT_WRITE_NAMED_TOOLS.has(name) && WRITE_LIKE_PATTERN.test(name);
 }
 
 /** 宿主工具定义里本文件用到的字段。 */
@@ -88,6 +103,7 @@ function visibleToolDefinitions(
     merged.set(name, definition ?? {});
   };
   const addScope = (scope: unknown): void => {
+    // 0.2.x：view(scope) → { visible: Map }
     try {
       const view = service?.view?.(scope);
       if (view !== undefined) {
@@ -96,16 +112,24 @@ function visibleToolDefinitions(
         }
         return;
       }
-      const visible = service?.visible?.(scope);
-      if (visible !== undefined) {
-        if (visible instanceof Map) {
-          for (const [name, definition] of visible) addEntry(name, definition);
-        }
-        return;
-      }
+    } catch {
+      /* 换读口 */
+    }
+    // 0.3：getAll(scope) 才是模型真正看到的那份工具表（解析过 root / 限制后的完整定义）。
+    // 不能用 visible(scope)：它只返回注册层里的一部分候选，会漏掉 schedule_create 这类工具。
+    try {
       const all = service?.getAll?.(scope);
       if (Array.isArray(all)) {
         for (const definition of all) addEntry(definition?.name, definition);
+        if (all.length > 0) return;
+      }
+    } catch {
+      /* 换读口 */
+    }
+    try {
+      const visible = service?.visible?.(scope);
+      if (visible !== undefined && visible instanceof Map) {
+        for (const [name, definition] of visible) addEntry(name, definition);
       }
     } catch {
       /* 读不到就保持原样：宁可 skipped，也不因为清单读取失败打断工具注册 */
@@ -141,10 +165,12 @@ export function collectToolCatalog(
 }
 
 /**
- * 默认勾选：宿主自带的只读工具。
+ * 默认勾选：对话的基本功能（宿主自带工具里的读/搜索/技能/定时/待办/目标/子代理等）。
  *
- * 第三方插件带来的工具默认一个都不勾——用户装了什么、用不用得到，我们不知道也不该替
- * 他决定；写文件和执行命令这类自带工具同样默认不勾，避免默认就把机器交出去。
+ * 按「对话能不能正常用」来定，不按是否写文件：定时任务的建/改、待办、目标这些名字带
+ * 写操作词，但只改会话自己的状态，属于基本功能，默认勾选。第三方插件带来的工具默认
+ * 一个都不勾——用户装了什么、用不用得到，我们不知道也不该替他决定；改文件、执行命令
+ * 这类会动这台机器的自带工具同样默认不勾，避免默认就把机器交出去。
  */
 export function defaultSelection(catalog: ToolCatalogEntry[]): string[] {
   return catalog.filter((entry) => entry.group === "builtin" && !entry.writeLike).map((entry) => entry.name);
