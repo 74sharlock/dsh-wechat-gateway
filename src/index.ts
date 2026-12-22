@@ -164,6 +164,10 @@ export function apply(ctx: Context, userConfig: Record<string, unknown> = {}): v
   };
 
 
+  // 启动微信通道（未配置时打印提示，不会抛错）
+  // 必须先于工具注册：插件热重载后旧工具已被摘掉，注册时要有 bridge 才会给现有 agent 补回人格工具
+  gatewayState.refresh();
+
   // Register for existing root agents
   for (const agent of rootsOf(ctx)) {
     registerToolsForAgent(agent);
@@ -175,9 +179,6 @@ export function apply(ctx: Context, userConfig: Record<string, unknown> = {}): v
     registerToolsForAgent(agent);
     return undefined;
   });
-
-  // 启动微信通道（未配置时打印提示，不会抛错）
-  gatewayState.refresh();
 
   // 凭据文件被改动（手改、重新扫码写入）→ 刷新缓存与通道
   const credentialPath = readWechatConfig()?.configPath;
