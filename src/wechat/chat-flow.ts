@@ -10,7 +10,7 @@ import { SessionId } from "@deepseek-ai/dsh-session";
 import { downloadInboundImage } from "../weixin-inbound-media.js";
 import { checkVoiceReadiness, looksLikeSilk, silkToWav, transcribeWav } from "../weixin-voice.js";
 import { userLabel } from "../chatbot.js";
-import { activeBotEntry, CHATBOT_NOT_READY_HINT, chatModelAcceptsImages, clearWechatTurn, isChatBotReady, deliverToActiveBot, loadChatbotConfig } from "../chatbot.js";
+import { activeBotEntry, CHATBOT_NOT_READY_HINT, chatModelAcceptsImages, clearWechatTurn, ensureBotAgent, isChatBotReady, deliverToActiveBot, loadChatbotConfig } from "../chatbot.js";
 import type { WechatBridge } from "./bridge.js";
 import { sendQueuedText, sendTextChunked } from "./outbound.js";
 import { waitForResult } from "./inject.js";
@@ -56,7 +56,9 @@ export async function handleChatQueued(this: WechatBridge, job: {
     );
     return;
   }
-  const liveAgent = this.ctx.agents.get(SessionId(bot.sessionId));
+  // 冷启动时 agent 还不在内存（会话在盘上）：先叫醒再取事件基线。
+  // 不然 startSeq 会是 0，历史里所有 chat_send 都被算成这一轮发过，回复被吞。
+  const liveAgent = this.ctx.agents.get(SessionId(bot.sessionId)) ?? (await ensureBotAgent(this.ctx));
   const startSeq = liveAgent ? this.sessionEvents(liveAgent).length : 0;
 
   // 媒体总是取带媒体那条原始消息（合并时可能来自更早的一条）

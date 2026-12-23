@@ -9,6 +9,7 @@ import {
   chatModelAcceptsImages,
   clearWechatTurn,
   deliverToActiveBot,
+  ensureBotAgent,
   isChatBotReady,
   loadChatbotConfig,
   type ChatInboundImage,
@@ -41,7 +42,7 @@ export async function deliverCollectToBot(
     );
     return;
   }
-  const liveAgent = this.ctx.agents.get(SessionId(bot.sessionId));
+  const liveAgent = this.ctx.agents.get(SessionId(bot.sessionId)) ?? (await ensureBotAgent(this.ctx));
   const startSeq = liveAgent ? this.sessionEvents(liveAgent).length : 0;
 
   let imgs = images;
